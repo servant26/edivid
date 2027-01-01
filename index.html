@@ -286,7 +286,7 @@ dialog::backdrop{background:#000c}
 <p id="msg">Tambah video buat mulai. Klik barisan di timeline atau tombol + untuk menambah. Geser klip untuk pindah, tarik ujungnya untuk trim. Pilih klip, lalu geser di preview untuk atur posisinya.</p>
 
 <script>
-const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d');
+const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d',{alpha:false,desynchronized:true})||cv.getContext('2d');
 const CW=()=>cv.width,CH=()=>cv.height;
 function applyFormat(){
   const r=$('ratio').value,q=+$('res').value,land=r==='16:9';
@@ -425,7 +425,9 @@ const end=()=>Math.max(0,...clips.map(c=>c.start+c.dur));
 
 function media(type,url){
   const el=type==='image'?new Image():document.createElement(type);
-  el.preload='auto';el.playsInline=true;el.src=url;
+  // Jangan paksa browser memuat seluruh isi semua video sekaligus.
+  // Metadata cukup untuk inisialisasi; browser dapat buffer saat klip aktif.
+  el.preload=type==='image'?'auto':'metadata';el.playsInline=true;el.setAttribute('playsinline','');el.src=url;
   return el;
 }
 document.querySelectorAll('input[type=file]').forEach(i=>i.onchange=async e=>{
@@ -690,6 +692,7 @@ $('ruler').onpointerdown=e=>{
   seek(e);addEventListener('pointermove',seek);addEventListener('pointerup',up);
 };
 
+let lastPaint=0;
 function frame(now){
   if(playing){
     t+=Math.max(0,now-last)/1000;last=now;
@@ -698,6 +701,10 @@ function frame(now){
       if(exporting&&!exporting.stopping){exporting.stopping=true;const x=exporting;setTimeout(()=>{if(x.rec.state!=='inactive')x.rec.stop()},400)}
     }
   }
+  // Preview dan captureStream sama-sama ditargetkan 30 FPS.
+  // RAF tetap menjaga jam timeline, tetapi pekerjaan gambar tidak perlu 60 FPS.
+  if(now-lastPaint<1000/30){requestAnimationFrame(frame);return}
+  lastPaint=now;
   if(exporting)$('expbar').style.width=Math.min(100,t/Math.max(.1,end())*100)+'%';
   clips.forEach(c=>evalKf(c));updKf();
   nodes.forEach((n,c)=>{if(!playing||!clips.includes(c)||t<c.start||t>=c.start+c.dur){n.stop();nodes.delete(c)}});
